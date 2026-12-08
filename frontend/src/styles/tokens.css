@@ -1,0 +1,60 @@
+/* Sistema visual -- valores exactos del documento de especificación. */
+:root {
+  --bg-page: #0F1115;
+  --bg-surface: #171A21;
+  --bg-sidebar: #14171D;
+  --border: #242832;
+  --text-primary: #E6E8EC;
+  --text-secondary: #A8AFBB;
+  --accent: #5B8CFF;
+  --color-code: #5B8CFF;
+  --color-config: #F5A524;
+  --color-other: #B69CFF;
+  --color-info: #6B7280;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+button, a, input, select {
+  font-family: inherit;
+}
+
+input, select {
+  min-height: 38px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  padding: 0 10px;
+}
+
+button {
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0F1115;
+}
+
+code, .mono {
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
