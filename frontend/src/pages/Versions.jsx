@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 
 const DETECTION_LABELS = { webhook_polling: 'Webhook + polling', polling_only: 'Solo polling' };
 const PR_MODE_LABELS = { on_demand: 'PR a demanda', auto_confidence: 'PR automático por confianza' };
@@ -16,6 +17,8 @@ function emptyForm(program) {
 }
 
 export default function Versions() {
+  const { user } = useAuth();
+  const canMerge = !!(user && user.capabilities && user.capabilities.merge);
   const [programs, setPrograms] = useState([]);
   const [programId, setProgramId] = useState(null);
   const [versions, setVersions] = useState([]);
@@ -26,6 +29,8 @@ export default function Versions() {
   const [saving, setSaving] = useState(false);
   const [syncingId, setSyncingId] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [selectedForMerge, setSelectedForMerge] = useState([]);
+  const [mergeBusy, setMergeBusy] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/programs')
@@ -76,6 +81,41 @@ export default function Versions() {
       setError(err.message);
     } finally {
       setSyncingId(null);
+    }
+  }
+
+  function toggleMergeSelection(id) {
+    setSelectedForMerge((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  async function handleMerge() {
+    const name = window.prompt('Nombre para el grupo fusionado (ej. "29.1.3+29.1.4"):', '');
+    if (!name) return;
+    setMergeBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/programs/${programId}/version-groups`, { method: 'POST', body: JSON.stringify({ name, versionIds: selectedForMerge }) });
+      setSelectedForMerge([]);
+      setNotice(`Grupo "${name}" creado.`);
+      loadVersions(programId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMergeBusy(false);
+    }
+  }
+
+  async function handleUnmerge(groupId) {
+    if (!window.confirm('¿Separar este grupo? Cada versión vuelve a verse por separado (no se pierde ningún ticket).')) return;
+    setMergeBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/version-groups/${groupId}`, { method: 'DELETE' });
+      loadVersions(programId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMergeBusy(false);
     }
   }
 
@@ -134,18 +174,37 @@ export default function Versions() {
         </form>
       )}
 
+      {canMerge && selectedForMerge.length >= 2 && (
+        <div style={{ marginBottom: 12 }}>
+          <button className="primary" disabled={mergeBusy} onClick={handleMerge}>Fusionar seleccionadas ({selectedForMerge.length})</button>
+        </div>
+      )}
+
       <div style={{ display: 'grid', gap: 10 }}>
         {versions.map((v) => (
           <div key={v.id} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-card)', padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div>
-              <div style={{ fontWeight: 700 }}>{v.version} <span style={{ color: 'var(--text-secondary)', fontWeight: 400, fontSize: 12.5 }}>· {v.branch}</span></div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: 12.5 }}>
-                {v.ticket_count} ticket{v.ticket_count === 1 ? '' : 's'} · {DETECTION_LABELS[v.detection_mode]} · {v.last_synced_at ? `última sync: ${v.last_synced_at}` : 'sin sincronizar'}
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+              {canMerge && !v.group_id && (
+                <input type="checkbox" checked={selectedForMerge.includes(v.id)} onChange={() => toggleMergeSelection(v.id)} style={{ marginTop: 4 }} />
+              )}
+              <div>
+                <div style={{ fontWeight: 700 }}>
+                  {v.version} <span style={{ color: 'var(--text-secondary)', fontWeight: 400, fontSize: 12.5 }}>· {v.branch}</span>
+                  {v.group_name && <span style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 11.5, marginLeft: 8 }}>Grupo: {v.group_name}</span>}
+                </div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: 12.5 }}>
+                  {v.ticket_count} ticket{v.ticket_count === 1 ? '' : 's'} · {DETECTION_LABELS[v.detection_mode]} · {v.last_synced_at ? `última sync: ${v.last_synced_at}` : 'sin sincronizar'}
+                </div>
               </div>
             </div>
-            <button onClick={() => handleSync(v.id)} disabled={syncingId === v.id}>
-              {syncingId === v.id ? 'Sincronizando...' : 'Sincronizar ahora'}
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {canMerge && v.group_id && (
+                <button disabled={mergeBusy} onClick={() => handleUnmerge(v.group_id)}>Separar</button>
+              )}
+              <button onClick={() => handleSync(v.id)} disabled={syncingId === v.id}>
+                {syncingId === v.id ? 'Sincronizando...' : 'Sincronizar ahora'}
+              </button>
+            </div>
           </div>
         ))}
         {versions.length === 0 && currentProgram && (

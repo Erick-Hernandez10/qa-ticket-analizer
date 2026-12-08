@@ -2,7 +2,12 @@
 
 Repo independiente de `c:\Dashboard`. Backend Node/Express + SQLite, frontend React (Vite). Ver el plan completo de arquitectura y el roadmap por etapas en `docs/PLAN.md` (pendiente de copiar) o pregúntale a Claude por el historial de la conversación.
 
-**Estado actual: Etapa 5 (PR en draft) en marcha.** Login con GitHub, roles, filtro por programa, versiones, ingesta de tickets, clasificación con IA, y ahora: generar un fix propuesto (IA reescribe archivos puntuales que tú le indicas) y abrir un Pull Request en draft -- todo vía la API de contenidos/git de GitHub, **sin clonar el repo localmente** (no necesita disco ni git instalado). La pantalla de Configuración llega en la siguiente etapa.
+**Estado actual: Etapa 6 (Fusión y Configuración) en marcha.** Todo lo anterior, y ahora: fusionar/separar versiones, y una pantalla de Configuración con lo que ya tiene función real: Usuarios y permisos, Programas (repo/Jira/carpetas bloqueadas), Auditoría. **Nota:** el documento original pedía 8 pestañas de Configuración; no tengo ese detalle completo a la mano en esta sesión, así que solo construí las que ya tienen una función concreta detrás -- revisa el documento original y dime qué falta si hay más pestañas previstas (ej. notificaciones, límites de IA editables desde la UI, etc.).
+
+### Fusión de versiones
+
+- "Fusionar" (pestaña Versiones) solo le asigna un `group_id` a las versiones elegidas -- nunca mueve ni copia tickets. Por eso "Separar" es 100% reversible: cada versión vuelve a verse exactamente como antes, sin reconstruir nada.
+- La vista fusionada (pestaña Tickets, selector "Grupo: ...") es una unión de los tickets de las versiones del grupo; como `jira_key` es único en toda la base, un ticket nunca puede aparecer duplicado ni cruzado -- cada uno se ve una sola vez, con su versión de origen anotada.
 
 ### PR en draft: cómo funciona y sus guardas
 

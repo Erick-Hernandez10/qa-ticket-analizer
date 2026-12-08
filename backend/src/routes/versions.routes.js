@@ -5,16 +5,54 @@ const { canDo, canAccessProgram } = require('../services/permissions.service');
 const github = require('../services/github.service');
 const { pollVersion } = require('../services/ingestion.service');
 const { writeAuditLog } = require('../services/audit.service');
+const versionGroups = require('../services/version-groups.service');
 
 const router = express.Router();
 
 router.get('/programs/:programId/versions', requireAuth, requireProgramAccess(), (req, res) => {
   const programId = parseInt(req.params.programId, 10);
   const versions = db.prepare(`
-    SELECT v.*, (SELECT COUNT(*) FROM tickets t WHERE t.version_id = v.id) AS ticket_count
-    FROM versions v WHERE v.program_id = ? ORDER BY v.created_at DESC
+    SELECT v.*, vg.name AS group_name, (SELECT COUNT(*) FROM tickets t WHERE t.version_id = v.id) AS ticket_count
+    FROM versions v LEFT JOIN version_groups vg ON vg.id = v.group_id
+    WHERE v.program_id = ? ORDER BY v.created_at DESC
   `).all(programId);
   res.json({ versions });
+});
+
+router.get('/programs/:programId/version-groups', requireAuth, requireProgramAccess(), (req, res) => {
+  res.json({ versionGroups: versionGroups.listVersionGroups(parseInt(req.params.programId, 10)) });
+});
+
+router.post('/programs/:programId/version-groups', requireAuth, requireProgramAccess(), (req, res) => {
+  if (!canDo(req.user.role, 'merge')) return res.status(403).json({ error: 'Tu rol no puede fusionar versiones.' });
+  const programId = parseInt(req.params.programId, 10);
+  try {
+    const groupId = versionGroups.createVersionGroup(programId, req.body.name, req.body.versionIds, req.user.id);
+    writeAuditLog(req.user.id, 'version_group.create', 'version_group', groupId, null, { name: req.body.name, versionIds: req.body.versionIds });
+    res.status(201).json({ versionGroupId: groupId });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.delete('/version-groups/:id', requireAuth, (req, res) => {
+  const groupId = parseInt(req.params.id, 10);
+  const group = db.prepare('SELECT * FROM version_groups WHERE id = ?').get(groupId);
+  if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  if (!canAccessProgram(req.user, group.program_id)) return res.status(403).json({ error: 'No tienes acceso a ese programa.' });
+  if (!canDo(req.user.role, 'merge')) return res.status(403).json({ error: 'Tu rol no puede separar versiones.' });
+
+  versionGroups.deleteVersionGroup(groupId);
+  writeAuditLog(req.user.id, 'version_group.delete', 'version_group', groupId, group, null);
+  res.json({ ok: true });
+});
+
+router.get('/version-groups/:id/tickets', requireAuth, (req, res) => {
+  const groupId = parseInt(req.params.id, 10);
+  const group = db.prepare('SELECT * FROM version_groups WHERE id = ?').get(groupId);
+  if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  if (!canAccessProgram(req.user, group.program_id)) return res.status(403).json({ error: 'No tienes acceso a ese programa.' });
+  res.json({ tickets: versionGroups.getGroupTickets(groupId) });
 });
 
 router.post('/programs/:programId/versions', requireAuth, requireProgramAccess(), async (req, res) => {

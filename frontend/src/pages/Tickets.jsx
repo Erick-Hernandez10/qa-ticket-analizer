@@ -19,7 +19,8 @@ export default function Tickets() {
   const [programs, setPrograms] = useState([]);
   const [programId, setProgramId] = useState(null);
   const [versions, setVersions] = useState([]);
-  const [versionId, setVersionId] = useState(null);
+  const [versionGroups, setVersionGroups] = useState([]);
+  const [selection, setSelection] = useState(''); // "v:<id>" o "g:<id>"
   const [tickets, setTickets] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [error, setError] = useState(null);
@@ -33,21 +34,27 @@ export default function Tickets() {
 
   useEffect(() => {
     if (!programId) return;
-    setVersionId(null);
+    setSelection('');
     setTickets([]);
-    apiFetch(`/api/programs/${programId}/versions`).then((data) => {
-      setVersions(data.versions);
-      if (data.versions.length) setVersionId(data.versions[0].id);
+    Promise.all([
+      apiFetch(`/api/programs/${programId}/versions`),
+      apiFetch(`/api/programs/${programId}/version-groups`),
+    ]).then(([v, g]) => {
+      setVersions(v.versions);
+      setVersionGroups(g.versionGroups);
+      if (v.versions.length) setSelection(`v:${v.versions[0].id}`);
     }).catch((err) => setError(err.message));
   }, [programId]);
 
   useEffect(() => {
-    if (!versionId) return;
-    loadTickets(versionId);
-  }, [versionId]);
+    if (!selection) return;
+    loadTickets(selection);
+  }, [selection]);
 
-  function loadTickets(vId) {
-    apiFetch(`/api/versions/${vId}/tickets`).then((data) => setTickets(data.tickets)).catch((err) => setError(err.message));
+  function loadTickets(sel) {
+    const [kind, id] = sel.split(':');
+    const path = kind === 'g' ? `/api/version-groups/${id}/tickets` : `/api/versions/${id}/tickets`;
+    apiFetch(path).then((data) => setTickets(data.tickets)).catch((err) => setError(err.message));
   }
 
   return (
@@ -60,9 +67,10 @@ export default function Tickets() {
               {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           )}
-          {versions.length > 0 && (
-            <select value={versionId || ''} onChange={(e) => setVersionId(Number(e.target.value))}>
-              {versions.map((v) => <option key={v.id} value={v.id}>{v.version}</option>)}
+          {(versions.length > 0 || versionGroups.length > 0) && (
+            <select value={selection} onChange={(e) => setSelection(e.target.value)}>
+              {versions.map((v) => <option key={`v:${v.id}`} value={`v:${v.id}`}>{v.version}{v.group_name ? ` (${v.group_name})` : ''}</option>)}
+              {versionGroups.map((g) => <option key={`g:${g.id}`} value={`g:${g.id}`}>Grupo: {g.name}</option>)}
             </select>
           )}
         </div>
@@ -86,7 +94,9 @@ export default function Tickets() {
                 <CategoryBadge category={t.latest_category} confidence={t.latest_confidence} />
               </div>
               <div style={{ fontSize: 13, marginTop: 4 }}>{t.summary || '(sin resumen)'}</div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 4 }}>{t.issue_type} · {t.jira_status || 'sin estado'} · {t.jira_priority || 'sin prioridad'}</div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 4 }}>
+                {t.issue_type} · {t.jira_status || 'sin estado'} · {t.jira_priority || 'sin prioridad'}{t.origin_version ? ` · origen: ${t.origin_version}` : ''}
+              </div>
             </div>
           ))}
         </div>
@@ -98,7 +108,7 @@ export default function Tickets() {
           canPublish={!!(user && user.capabilities && user.capabilities.publishJira)}
           canCreatePr={!!(user && user.capabilities && user.capabilities.createPr)}
           onClose={() => setSelectedId(null)}
-          onChanged={() => loadTickets(versionId)}
+          onChanged={() => loadTickets(selection)}
         />
       )}
     </div>

@@ -24,6 +24,13 @@ function canDo(role, action) {
   return !!(matrix[role] && matrix[role][action]);
 }
 
+function setRolePermissions(matrix, updatedBy) {
+  db.prepare(`
+    INSERT INTO settings (key, value, updated_by) VALUES ('role_permissions', ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = datetime('now')
+  `).run(JSON.stringify(matrix), updatedBy);
+}
+
 // Programas visibles para un usuario: admin ve todos, el resto solo los
 // asignados en user_programs. Esto se resuelve en cada consulta del
 // backend, nunca confiando en lo que mande el cliente.
@@ -40,4 +47,4 @@ function canAccessProgram(user, programId) {
   return !!row;
 }
 
-module.exports = { DEFAULT_ROLE_PERMISSIONS, getRolePermissions, canDo, getVisibleProgramIds, canAccessProgram };
+module.exports = { DEFAULT_ROLE_PERMISSIONS, getRolePermissions, canDo, setRolePermissions, getVisibleProgramIds, canAccessProgram };
