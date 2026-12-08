@@ -2,7 +2,15 @@
 
 Repo independiente de `c:\Dashboard`. Backend Node/Express + SQLite, frontend React (Vite). Ver el plan completo de arquitectura y el roadmap por etapas en `docs/PLAN.md` (pendiente de copiar) o pregúntale a Claude por el historial de la conversación.
 
-**Estado actual: Etapa 4 (Clasificación y documentación) en marcha.** Login con GitHub, roles, filtro por programa, registro de versiones, ingesta de tickets (webhook + polling), y ahora: clasificación con IA (Claude Haiku 5.5 vía HTTP directo, sin SDK), reclasificación manual, y publicar documentación / pedir info en Jira (siempre con un clic, nunca automático). Las pantallas de Pull Requests/Configuración llegan en las siguientes etapas.
+**Estado actual: Etapa 5 (PR en draft) en marcha.** Login con GitHub, roles, filtro por programa, versiones, ingesta de tickets, clasificación con IA, y ahora: generar un fix propuesto (IA reescribe archivos puntuales que tú le indicas) y abrir un Pull Request en draft -- todo vía la API de contenidos/git de GitHub, **sin clonar el repo localmente** (no necesita disco ni git instalado). La pantalla de Configuración llega en la siguiente etapa.
+
+### PR en draft: cómo funciona y sus guardas
+
+- "Generar fix" le pasa a la IA (Claude Sonnet 5.5) el contenido actual de las rutas que tú escribas -- no explora el repo solo, porque descubrir el archivo correcto en un repo desconocido queda fuera de alcance del MVP.
+- La IA solo puede proponer cambios sobre esas mismas rutas (nunca inventa una ruta nueva) -- validado en `ai.service.parseFixResult`.
+- Antes de crear la rama o cualquier commit, se revisa `programs.blocked_paths` (JSON array, columna agregada en la migración `0003`, vacía por defecto) -- si el fix toca una carpeta bloqueada, no se toca el repo en absoluto. Ajusta esa columna directo en la tabla `programs` por ahora (la pantalla de Configuración para editarla llega en la Etapa 6).
+- El PR siempre se abre en **draft** contra la rama de la versión (nunca se mergea desde esta app -- esa acción no existe en el código).
+- "Actualizar CI" es un botón manual (no un worker en segundo plano) que lee el estado combinado de GitHub Checks.
 
 ### IA: costo real y presupuesto
 

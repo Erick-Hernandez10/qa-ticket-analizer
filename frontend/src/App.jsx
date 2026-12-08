@@ -4,8 +4,9 @@ import Login from './pages/Login';
 import Home from './pages/Home';
 import Versions from './pages/Versions';
 import Tickets from './pages/Tickets';
+import PullRequests from './pages/PullRequests';
 
-const TABS = { home: 'Inicio', versions: 'Versiones', tickets: 'Tickets' };
+const TABS = { home: 'Inicio', versions: 'Versiones', tickets: 'Tickets', pullRequests: 'Pull Requests' };
 
 function Shell() {
   const { user, loading, authError } = useAuth();
@@ -24,6 +25,7 @@ function Shell() {
       {tab === 'home' && <Home />}
       {tab === 'versions' && <Versions />}
       {tab === 'tickets' && <Tickets />}
+      {tab === 'pullRequests' && <PullRequests />}
     </div>
   );
 }

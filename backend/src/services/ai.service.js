@@ -4,6 +4,7 @@ const env = require('../config/env');
 const db = require('../db/connection');
 
 const DEFAULT_MODEL = 'claude-haiku-5-5';
+const DEFAULT_FIX_MODEL = 'claude-sonnet-5-5';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 
@@ -87,7 +88,7 @@ function applyConfidenceThreshold(result, threshold) {
 // Llamada HTTP directa a la API de Messages (mismo patrón que
 // jira.service.js/github.service.js -- sin depender del SDK oficial para
 // no agregar una dependencia nueva de npm).
-async function callAnthropic(model, prompt) {
+async function callAnthropic(model, prompt, { maxTokens = 1024 } = {}) {
   const res = await fetch(ANTHROPIC_API_URL, {
     method: 'POST',
     headers: {
@@ -97,7 +98,7 @@ async function callAnthropic(model, prompt) {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 1024,
+      max_tokens: maxTokens,
       messages: [{ role: 'user', content: prompt }],
     }),
   });
@@ -105,15 +106,82 @@ async function callAnthropic(model, prompt) {
   return res.json();
 }
 
+function checkBudget() {
+  if (env.aiMonthlyBudgetUsd == null) return;
+  const spend = getMonthSpendUsd();
+  if (spend >= env.aiMonthlyBudgetUsd) {
+    throw new Error(`Presupuesto mensual de IA alcanzado ($${spend.toFixed(2)} de $${env.aiMonthlyBudgetUsd}). Sube AI_MONTHLY_BUDGET_USD en .env si quieres seguir este mes.`);
+  }
+}
+
+function buildFixPrompt(ticket, files) {
+  const filesBlock = files.map((f) => `--- ${f.path} ---\n${f.content}`).join('\n\n');
+  return [
+    'Eres un asistente que propone fixes de código para tickets de QA/QC de una plataforma de video (streaming/TV).',
+    `Ticket ${ticket.jira_key}: ${ticket.summary}`,
+    `Descripción: ${ticket.description || '(sin descripción)'}`,
+    '',
+    'Archivos actuales relevantes (contenido completo):',
+    filesBlock,
+    '',
+    'Si puedes proponer un fix, responde ÚNICAMENTE con un JSON (sin markdown, sin texto alrededor) con esta forma exacta:',
+    '{"summary": "<resumen breve del cambio>", "changes": [{"path": "<una de las rutas de arriba, EXACTA>", "newContent": "<contenido completo del archivo ya corregido>"}]}',
+    'Solo incluye en "changes" los archivos de la lista de arriba que de verdad necesitan modificarse -- nunca inventes una ruta que no esté en la lista.',
+    'Si NO puedes proponer un fix con la información disponible, responde {"summary": "<explica qué falta>", "changes": []}.',
+  ].join('\n');
+}
+
+const fixSchema = z.object({
+  summary: z.string(),
+  changes: z.array(z.object({ path: z.string(), newContent: z.string() })),
+});
+
+function parseFixResult(rawText, allowedPaths) {
+  const cleaned = rawText.trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    throw new Error(`La IA no devolvió JSON válido: ${err.message}`);
+  }
+  const result = fixSchema.safeParse(parsed);
+  if (!result.success) throw new Error(`JSON de la IA no cumple el esquema esperado: ${result.error.issues[0].message}`);
+
+  // Nunca confiar en una ruta que la IA inventó -- solo las que se le
+  // dieron como contexto, complementa (no sustituye) el chequeo de
+  // carpetas bloqueadas que hace fix-pr.service.
+  const invalid = result.data.changes.filter((c) => !allowedPaths.includes(c.path));
+  if (invalid.length) throw new Error(`La IA propuso cambios a rutas no permitidas: ${invalid.map((c) => c.path).join(', ')}`);
+  return result.data;
+}
+
+async function proposeFix(ticket, files, { actorId } = {}) {
+  if (!isConfigured()) throw new Error('IA no está configurada (falta AI_API_KEY).');
+  checkBudget();
+
+  const model = env.aiModelFix || DEFAULT_FIX_MODEL;
+  const prompt = buildFixPrompt(ticket, files);
+  const response = await callAnthropic(model, prompt, { maxTokens: 4096 });
+
+  const textBlock = (response.content || []).find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('La IA no devolvió texto en la respuesta.');
+
+  const parsed = parseFixResult(textBlock.text, files.map((f) => f.path));
+  const inputTokens = response.usage.input_tokens;
+  const outputTokens = response.usage.output_tokens;
+  const costUsd = estimateCostUsd(model, inputTokens, outputTokens);
+
+  const info = db.prepare(`
+    INSERT INTO analyses (ticket_id, category, confidence, analysis_text, proposed_fix, is_manual_override, model_used, tokens_used, input_tokens, output_tokens, cost_usd, created_by)
+    VALUES (?, 'code', 100, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+  `).run(ticket.id, parsed.summary, JSON.stringify(parsed.changes), model, inputTokens + outputTokens, inputTokens, outputTokens, costUsd, actorId || null);
+
+  return db.prepare('SELECT * FROM analyses WHERE id = ?').get(info.lastInsertRowid);
+}
+
 async function classifyTicket(ticket, { actorId } = {}) {
   if (!isConfigured()) throw new Error('IA no está configurada (falta AI_API_KEY).');
-
-  if (env.aiMonthlyBudgetUsd != null) {
-    const spend = getMonthSpendUsd();
-    if (spend >= env.aiMonthlyBudgetUsd) {
-      throw new Error(`Presupuesto mensual de IA alcanzado ($${spend.toFixed(2)} de $${env.aiMonthlyBudgetUsd}). Sube AI_MONTHLY_BUDGET_USD en .env si quieres seguir clasificando este mes.`);
-    }
-  }
+  checkBudget();
 
   const model = env.aiModelClassification || DEFAULT_MODEL;
   const prompt = buildClassificationPrompt(ticket);
@@ -144,6 +212,10 @@ module.exports = {
   parseClassificationResult,
   applyConfidenceThreshold,
   classifyTicket,
+  buildFixPrompt,
+  parseFixResult,
+  proposeFix,
   DEFAULT_MODEL,
+  DEFAULT_FIX_MODEL,
   PRICING_PER_MILLION,
 };

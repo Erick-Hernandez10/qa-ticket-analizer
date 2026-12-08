@@ -96,6 +96,7 @@ export default function Tickets() {
         <TicketDetail
           ticketId={selectedId}
           canPublish={!!(user && user.capabilities && user.capabilities.publishJira)}
+          canCreatePr={!!(user && user.capabilities && user.capabilities.createPr)}
           onClose={() => setSelectedId(null)}
           onChanged={() => loadTickets(versionId)}
         />
@@ -104,12 +105,14 @@ export default function Tickets() {
   );
 }
 
-function TicketDetail({ ticketId, canPublish, onClose, onChanged }) {
+function TicketDetail({ ticketId, canPublish, canCreatePr, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const [overrideForm, setOverrideForm] = useState(null);
+  const [fixPathsInput, setFixPathsInput] = useState('');
+  const [showFixForm, setShowFixForm] = useState(false);
 
   function load() {
     apiFetch(`/api/tickets/${ticketId}`).then(setData).catch((err) => setError(err.message));
@@ -130,6 +133,13 @@ function TicketDetail({ ticketId, canPublish, onClose, onChanged }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function proposeFix() {
+    const filePaths = fixPathsInput.split(',').map((p) => p.trim()).filter(Boolean);
+    if (filePaths.length === 0) { setError('Escribe al menos una ruta de archivo.'); return; }
+    await run('propose-fix', { filePaths });
+    setShowFixForm(false);
   }
 
   if (!data) return <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-card)', padding: 20 }}>{error || 'Cargando...'}</div>;
@@ -160,7 +170,21 @@ function TicketDetail({ ticketId, canPublish, onClose, onChanged }) {
             <button disabled={busy} onClick={() => run('request-info')}>Pedir info</button>
           </>
         )}
+        {canCreatePr && (
+          <>
+            <button disabled={busy} onClick={() => setShowFixForm((v) => !v)}>Generar fix</button>
+            <button disabled={busy || !(latest && latest.proposed_fix)} onClick={() => run('create-pr')}>Abrir PR en draft</button>
+          </>
+        )}
       </div>
+
+      {showFixForm && (
+        <div style={{ display: 'grid', gap: 8, border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', padding: 12 }}>
+          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Rutas de archivo relevantes (separadas por coma)</label>
+          <input value={fixPathsInput} onChange={(e) => setFixPathsInput(e.target.value)} placeholder="src/player/config.js, src/utils/retry.js" />
+          <button className="primary" disabled={busy} onClick={proposeFix}>Pedir fix a la IA</button>
+        </div>
+      )}
 
       {overrideForm && (
         <div style={{ display: 'grid', gap: 8, border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', padding: 12 }}>
@@ -178,6 +202,9 @@ function TicketDetail({ ticketId, canPublish, onClose, onChanged }) {
           <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>{latest.analysis_text}</p>
           {latest.proposed_documentation && (
             <p style={{ fontSize: 12.5, whiteSpace: 'pre-wrap' }}><strong>Propuesta para Jira:</strong> {latest.proposed_documentation}</p>
+          )}
+          {latest.proposed_fix && (
+            <p style={{ fontSize: 12.5 }}><strong>Fix propuesto:</strong> {JSON.parse(latest.proposed_fix).length} archivo(s) listo(s) para PR en draft.</p>
           )}
         </div>
       )}

@@ -10,7 +10,7 @@ const db = require('../db/connection');
 db.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'migrations', '0001_init.sql'), 'utf8'));
 db.exec(fs.readFileSync(path.join(__dirname, '..', 'db', 'migrations', '0002_analyses_cost_tracking.sql'), 'utf8'));
 
-const { parseClassificationResult, applyConfidenceThreshold, estimateCostUsd, getMonthSpendUsd, DEFAULT_MODEL } = require('./ai.service');
+const { parseClassificationResult, applyConfidenceThreshold, estimateCostUsd, getMonthSpendUsd, parseFixResult, DEFAULT_MODEL } = require('./ai.service');
 
 test('parseClassificationResult acepta JSON válido', () => {
   const raw = '{"category":"code","confidence":85,"analysisText":"explicación","proposedDocumentation":null}';
@@ -72,4 +72,15 @@ test('getMonthSpendUsd suma el costo de los analyses del mes actual', () => {
 
   const spend = getMonthSpendUsd();
   assert.ok(Math.abs(spend - 0.0444) < 1e-6);
+});
+
+test('parseFixResult acepta cambios solo sobre las rutas permitidas', () => {
+  const raw = '{"summary":"fix","changes":[{"path":"src/a.js","newContent":"x"}]}';
+  const result = parseFixResult(raw, ['src/a.js', 'src/b.js']);
+  assert.equal(result.changes[0].path, 'src/a.js');
+});
+
+test('parseFixResult rechaza si la IA inventa una ruta fuera de lo permitido', () => {
+  const raw = '{"summary":"fix","changes":[{"path":"src/other.js","newContent":"x"}]}';
+  assert.throws(() => parseFixResult(raw, ['src/a.js']), /rutas no permitidas/);
 });
