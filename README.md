@@ -2,7 +2,14 @@
 
 Repo independiente de `c:\Dashboard`. Backend Node/Express + SQLite, frontend React (Vite). Ver el plan completo de arquitectura y el roadmap por etapas en `docs/PLAN.md` (pendiente de copiar) o pregúntale a Claude por el historial de la conversación.
 
-**Estado actual: Etapa 3 (Versiones e ingesta) en marcha.** Login con GitHub, roles, filtro por programa en el backend, y ahora: registrar versiones (con validación opcional de la rama en GitHub), webhook de Jira + polling con deduplicación por `jira_key`, y la pantalla de Versiones con botón "Sincronizar ahora". Las pantallas de Tickets/Pull Requests/Configuración llegan en las siguientes etapas.
+**Estado actual: Etapa 4 (Clasificación y documentación) en marcha.** Login con GitHub, roles, filtro por programa, registro de versiones, ingesta de tickets (webhook + polling), y ahora: clasificación con IA (Claude Haiku 5.5 vía HTTP directo, sin SDK), reclasificación manual, y publicar documentación / pedir info en Jira (siempre con un clic, nunca automático). Las pantallas de Pull Requests/Configuración llegan en las siguientes etapas.
+
+### IA: costo real y presupuesto
+
+- `ANTHROPIC_API_KEY`/`AI_API_KEY` es un API key de `console.anthropic.com` (créditos prepagados o pay-as-you-go) -- **no** sale de tu suscripción de claude.ai/Claude Code, son dos cosas separadas sin importar si esto corre local o en un servidor.
+- Modelo por defecto: `claude-haiku-5-5` ($0.10 / $0.50 por millón de tokens de entrada/salida) -- clasificar un ticket cuesta fracciones de centavo.
+- `AI_MONTHLY_BUDGET_USD` es un tope blando: antes de cada clasificación se suma el `cost_usd` de los `analyses` del mes (columna agregada en la migración `0002`) y si ya se alcanzó el tope, se bloquea con un mensaje claro en vez de seguir gastando.
+- Confianza baja (`CONFIDENCE_THRESHOLD_DEFAULT`, default 70%) fuerza la categoría a `needs_review` aunque la IA haya sugerido otra cosa -- la categoría original queda anotada en el texto del análisis.
 
 ### Probar la ingesta sin tener Jira/GitHub configurados todavía
 

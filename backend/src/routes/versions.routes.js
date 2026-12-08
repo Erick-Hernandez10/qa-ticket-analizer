@@ -61,7 +61,12 @@ function loadVersionOr404(req, res, next) {
 }
 
 router.get('/versions/:id/tickets', requireAuth, loadVersionOr404, (req, res) => {
-  const tickets = db.prepare('SELECT * FROM tickets WHERE version_id = ? ORDER BY jira_created_at DESC').all(req.version.id);
+  const tickets = db.prepare(`
+    SELECT t.*,
+      (SELECT category FROM analyses a WHERE a.ticket_id = t.id ORDER BY a.created_at DESC LIMIT 1) AS latest_category,
+      (SELECT confidence FROM analyses a WHERE a.ticket_id = t.id ORDER BY a.created_at DESC LIMIT 1) AS latest_confidence
+    FROM tickets t WHERE t.version_id = ? ORDER BY t.jira_created_at DESC
+  `).all(req.version.id);
   res.json({ tickets });
 });
 

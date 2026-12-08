@@ -3,8 +3,9 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import Login from './pages/Login';
 import Home from './pages/Home';
 import Versions from './pages/Versions';
+import Tickets from './pages/Tickets';
 
-const TABS = { home: 'Inicio', versions: 'Versiones' };
+const TABS = { home: 'Inicio', versions: 'Versiones', tickets: 'Tickets' };
 
 function Shell() {
   const { user, loading, authError } = useAuth();
@@ -20,7 +21,9 @@ function Shell() {
           </button>
         ))}
       </nav>
-      {tab === 'home' ? <Home /> : <Versions />}
+      {tab === 'home' && <Home />}
+      {tab === 'versions' && <Versions />}
+      {tab === 'tickets' && <Tickets />}
     </div>
   );
 }

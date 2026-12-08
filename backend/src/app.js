@@ -8,6 +8,7 @@ const meRoutes = require('./routes/me.routes');
 const programsRoutes = require('./routes/programs.routes');
 const usersRoutes = require('./routes/users.routes');
 const versionsRoutes = require('./routes/versions.routes');
+const ticketsRoutes = require('./routes/tickets.routes');
 const webhooksRoutes = require('./routes/webhooks.routes');
 const errorHandler = require('./middlewares/error-handler');
 
@@ -22,6 +23,7 @@ app.use('/api', meRoutes);
 app.use('/api', programsRoutes);
 app.use('/api', usersRoutes);
 app.use('/api', versionsRoutes);
+app.use('/api', ticketsRoutes);
 
 // En producción (build hecho), Express sirve el frontend compilado desde el
 // mismo proceso/puerto -- así solo hay un túnel de ngrok que exponer.
